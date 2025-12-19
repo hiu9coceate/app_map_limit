@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../map/presentation/screens/map_screen.dart';
+import '../../../traffic_sign/presentation/pages/traffic_sign_page.dart';
 import '../pages/test_model_page.dart';
 import '../providers/menu_provider.dart';
 import '../widgets/hamburger_button.dart';
@@ -21,7 +22,11 @@ class MainScreen extends ConsumerWidget {
       key: scaffoldKey,
       appBar: AppBar(
         title: Text(
-          currentPage == AppPage.map ? 'Map' : 'Test Model',
+          currentPage == AppPage.map
+              ? 'Map'
+              : currentPage == AppPage.testModel
+                  ? 'Test Model'
+                  : 'Test Realtime',
           style: const TextStyle(
             fontSize: 20,
             fontWeight: FontWeight.bold,
@@ -43,6 +48,10 @@ class MainScreen extends ConsumerWidget {
           Navigator.pop(context);
           ref.read(currentPageProvider.notifier).state = AppPage.testModel;
         },
+        onTestRealtimeTap: () {
+          Navigator.pop(context);
+          ref.read(currentPageProvider.notifier).state = AppPage.testRealtime;
+        },
       ),
       body: _buildPage(currentPage),
     );
@@ -55,6 +64,8 @@ class MainScreen extends ConsumerWidget {
         return const MapScreen();
       case AppPage.testModel:
         return const TestModelPage();
+      case AppPage.testRealtime:
+        return const TrafficSignPage();
     }
   }
 }

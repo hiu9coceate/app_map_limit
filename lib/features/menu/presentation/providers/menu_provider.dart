@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 enum AppPage {
   map,
   testModel,
+  testRealtime,
 }
 
 /// Provider để quản lý trang hiện tại

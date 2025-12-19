@@ -2,43 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/map_controller_provider.dart';
 
-/// Widget hiển thị tốc độ realtime như Google Maps
-class SpeedDisplayWidget extends ConsumerStatefulWidget {
+class SpeedDisplayWidget extends ConsumerWidget {
   const SpeedDisplayWidget({super.key});
 
-  @override
-  ConsumerState<SpeedDisplayWidget> createState() => _SpeedDisplayWidgetState();
-}
-
-class _SpeedDisplayWidgetState extends ConsumerState<SpeedDisplayWidget>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _animationController;
-  double _displayedSpeed = 0.0;
-
-  @override
-  void initState() {
-    super.initState();
-    _animationController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 300),
-    );
-  }
-
-  @override
-  void dispose() {
-    _animationController.dispose();
-    super.dispose();
-  }
-
   Color _getSpeedColor(double speedKmh) {
-    if (speedKmh < 5) return Colors.grey;
+    if (speedKmh < 1) return Colors.grey;
     if (speedKmh < 40) return Colors.green;
     if (speedKmh < 80) return Colors.orange;
     return Colors.red;
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final mapState = ref.watch(mapControllerProvider);
     final currentLocation = mapState.currentLocation;
 
@@ -50,10 +25,8 @@ class _SpeedDisplayWidgetState extends ConsumerState<SpeedDisplayWidget>
     final isMoving = speedKmh >= 1.0;
     final speedColor = _getSpeedColor(speedKmh);
 
-    // Cập nhật displayed speed với animation nhẹ
-    if ((speedKmh - _displayedSpeed).abs() > 0.5) {
-      _displayedSpeed = speedKmh;
-    }
+    // Luôn hiển thị số nguyên
+    final displaySpeed = speedKmh.round().toString();
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
@@ -84,8 +57,6 @@ class _SpeedDisplayWidgetState extends ConsumerState<SpeedDisplayWidget>
             ),
           ),
           const SizedBox(width: 12),
-
-          // Hiển thị tốc độ
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
@@ -94,7 +65,7 @@ class _SpeedDisplayWidgetState extends ConsumerState<SpeedDisplayWidget>
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
-                    _displayedSpeed.toStringAsFixed(0),
+                    displaySpeed,
                     style: TextStyle(
                       fontSize: 32,
                       fontWeight: FontWeight.bold,

@@ -1,34 +1,48 @@
+import 'dart:async';
 import 'package:geolocator/geolocator.dart';
 import '../../domain/entities/location.dart';
+import '../services/speed_calculator_service.dart';
 
-/// Datasource cho việc lấy dữ liệu vị trí từ device
 abstract class LocationDataSource {
   Future<Location> getCurrentLocation();
   Stream<Location> watchCurrentLocation();
   Future<bool> requestLocationPermission();
   Future<bool> isLocationServiceEnabled();
+  void dispose();
 }
 
-/// Implementation của LocationDataSource sử dụng Geolocator
 class LocationDataSourceImpl implements LocationDataSource {
+  final SpeedCalculatorService _speedCalculator = SpeedCalculatorService();
+
+  LocationDataSourceImpl() {
+    // _motionDetector.startListening();
+  }
+
   @override
   Future<Location> getCurrentLocation() async {
-    // Kiểm tra xem dịch vụ vị trí có bật không
     final isEnabled = await Geolocator.isLocationServiceEnabled();
     if (!isEnabled) {
       throw LocationServiceDisabledException(
           'Dịch vụ định vị bị tắt. Vui lòng bật dịch vụ định vị.');
     }
 
-    // Lấy vị trí hiện tại
-    final position = await Geolocator.getCurrentPosition();
+    final position = await Geolocator.getCurrentPosition(
+      desiredAccuracy: LocationAccuracy.bestForNavigation,
+      timeLimit: const Duration(seconds: 10),
+    );
 
     return _convertPositionToLocation(position);
   }
 
   @override
   Stream<Location> watchCurrentLocation() {
-    return Geolocator.getPositionStream().map(_convertPositionToLocation);
+    const locationSettings = LocationSettings(
+      accuracy: LocationAccuracy.bestForNavigation,
+      distanceFilter: 0,
+    );
+
+    return Geolocator.getPositionStream(locationSettings: locationSettings)
+        .map((position) => _convertPositionToLocation(position));
   }
 
   @override
@@ -43,14 +57,31 @@ class LocationDataSourceImpl implements LocationDataSource {
     return Geolocator.isLocationServiceEnabled();
   }
 
-  /// Chuyển đổi Position từ Geolocator thành Location entity
+  /// Chuyển đổi Position sang Location
+  /// Bỏ làm mượt, ưu tiên tốc độ tức thì và thêm ngưỡng tốc độ tối thiểu
   Location _convertPositionToLocation(Position position) {
+    final rawSpeedMps = _speedCalculator.calculateSpeed(position);
+
+    // Ngưỡng tốc độ tối thiểu (m/s). Dưới ngưỡng này coi như là 0.
+    // 0.83 m/s ≈ 3 km/h.
+    const double minSpeedThresholdMps = 0.83;
+
+    final finalSpeedMps =
+        rawSpeedMps < minSpeedThresholdMps ? 0.0 : rawSpeedMps;
+
     return Location(
       latitude: position.latitude,
       longitude: position.longitude,
       accuracy: position.accuracy,
       altitude: position.altitude,
+      speed: finalSpeedMps, // Sử dụng tốc độ đã qua xử lý ngưỡng
+      timestamp: position.timestamp,
     );
+  }
+
+  @override
+  void dispose() {
+    // _motionDetector.dispose();
   }
 }
 

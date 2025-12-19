@@ -4,9 +4,16 @@ import '../../data/repositories/location_repository_impl.dart';
 import '../../domain/entities/location.dart';
 import '../../domain/repositories/location_repository.dart';
 
-/// Provider cho LocationDataSource
+/// Provider cho LocationDataSource với proper disposal
 final locationDataSourceProvider = Provider<LocationDataSource>((ref) {
-  return LocationDataSourceImpl();
+  final dataSource = LocationDataSourceImpl();
+
+  // Cleanup khi provider bị dispose
+  ref.onDispose(() {
+    dataSource.dispose();
+  });
+
+  return dataSource;
 });
 
 /// Provider cho LocationRepository
@@ -22,7 +29,7 @@ final currentLocationProvider = FutureProvider<Location>((ref) async {
 });
 
 /// Provider cho theo dõi vị trí hiện tại theo thời gian thực (stream)
-final watchLocationProvider = StreamProvider<Location>((ref) {
+final watchLocationProvider = StreamProvider.autoDispose<Location>((ref) {
   final repository = ref.watch(locationRepositoryProvider);
   return repository.watchCurrentLocation();
 });
