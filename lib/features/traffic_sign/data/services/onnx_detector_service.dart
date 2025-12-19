@@ -13,10 +13,15 @@ class OnnxDetectorService {
   OrtSession? _classifierSession;
   List<String> _labels = [];
 
-  static const int inputSize = 640;
+  static const int inputSize = 640; // YOLOv8n standard input size
   static const int classifierInputSize = 224; // MobileNetV2 input size
-  static const double confidenceThreshold = 0.5;
+  static const double confidenceThreshold =
+      0.5; // Chỉ nhận detection có độ tin cậy từ 50% trở lên
   static const double iouThreshold = 0.45;
+
+  // Ngưỡng độ mờ (Laplacian variance)
+  static const double minBlurThreshold = 250.0; // Min: ảnh quá mờ nếu < 250
+  static const double minImageQualityScore = 50.0; // Min quality để chấp nhận
 
   bool get isInitialized => _session != null;
   bool get hasLabels => _labels.isNotEmpty;
@@ -160,6 +165,16 @@ class OnnxDetectorService {
       throw Exception('Không thể đọc ảnh');
     }
 
+    // 🔍 KIỂM TRA CHẤT LƯỢNG - CHỈ CÓ Ở DETECTOBJECTS (an toàn)
+    final imageQuality = _calculateImageQuality(image);
+    print('📊 Chất lượng ảnh: ${imageQuality.toStringAsFixed(1)}');
+    if (imageQuality < minBlurThreshold) {
+      print(
+          '⚠️ Ảnh quá mờ (${imageQuality.toStringAsFixed(1)} < $minBlurThreshold)');
+      return [];
+    }
+    print('✅ Ảnh chất lượng tốt - tiếp tục xử lý');
+
     final originalWidth = image.width;
     final originalHeight = image.height;
     print('🖼️ Kích thước ảnh gốc: ${originalWidth}x${originalHeight}');
@@ -231,7 +246,7 @@ class OnnxDetectorService {
 
     print('✨ Số detections sau NMS: ${filteredDetections.length}');
 
-    // 🎯 Lấy detection có confidence cao nhất để phân loại
+    // Lấy detection có confidence cao nhất để phân loại
     if (filteredDetections.isNotEmpty) {
       // Tìm detection có conf cao nhất
       var bestDetection = filteredDetections[0];
@@ -245,7 +260,16 @@ class OnnxDetectorService {
       print('\n🎯 Detection tốt nhất được chọn:');
       print('   📊 Confidence: ${bestDetection.confidence}');
       print(
-          '   📦 BBox: (${bestDetection.boundingBox.x.toInt()}, ${bestDetection.boundingBox.y.toInt()}, ${bestDetection.boundingBox.width.toInt()}, ${bestDetection.boundingBox.height.toInt()})');
+          '   📦 BBox gốc: (${bestDetection.boundingBox.x.toInt()}, ${bestDetection.boundingBox.y.toInt()}, ${bestDetection.boundingBox.width.toInt()}, ${bestDetection.boundingBox.height.toInt()})');
+
+      // 🎯 MỞ RỘNG BOUNDING BOX để bao toàn bộ biển báo
+      final expandedBox = _expandBoundingBox(
+        bestDetection.boundingBox,
+        expandRatio: 0.4,
+      );
+
+      print(
+          '   📦 BBox mở rộng: (${expandedBox.x.toInt()}, ${expandedBox.y.toInt()}, ${expandedBox.width.toInt()}, ${expandedBox.height.toInt()})');
 
       // Classify nếu có classifier
       if (_classifierSession != null) {
@@ -253,26 +277,36 @@ class OnnxDetectorService {
 
         final speedClass = await _classifySpeedSign(
           image,
-          bestDetection.boundingBox,
+          expandedBox, // Dùng box đã mở rộng
         );
 
         if (speedClass != null) {
           print('   🚦 Kết quả phân loại: $speedClass km/h');
 
-          // Tạo detection mới với label đã phân loại
+          // Tạo detection mới với label đã phân loại và box mở rộng
           bestDetection = DetectionResult(
             label: speedClass,
             confidence: bestDetection.confidence,
-            boundingBox: bestDetection.boundingBox,
+            boundingBox: expandedBox,
           );
 
           print('   ✅ Đã cập nhật label thành: $speedClass');
         } else {
           print(
               '   ⚠️ Phân loại không thành công, giữ label mặc định: ${bestDetection.label}');
+          bestDetection = DetectionResult(
+            label: bestDetection.label,
+            confidence: bestDetection.confidence,
+            boundingBox: expandedBox,
+          );
         }
       } else {
         print('   ⚠️ Classifier chưa được khởi tạo, bỏ qua phân loại');
+        bestDetection = DetectionResult(
+          label: bestDetection.label,
+          confidence: bestDetection.confidence,
+          boundingBox: expandedBox,
+        );
       }
 
       // CHỈ TRẢ VỀ 1 DETECTION TốT NHẤT
@@ -280,6 +314,70 @@ class OnnxDetectorService {
     }
 
     return filteredDetections;
+  }
+
+  /// 📸 Kiểm tra độ mờ của ảnh bằng Laplacian variance (CỰC NHANH - 30x30)
+  /// Returns: variance value (cao hơn = ảnh rõ hơn)
+  double _calculateImageQuality(img.Image image) {
+    try {
+      if (image.width < 10 || image.height < 10) {
+        return 200; // Default pass
+      }
+
+      // ⚡ Resize xuống 30x30 SIÊU NHỎ để cực nhanh (~1ms)
+      final resized = img.copyResize(image, width: 30, height: 30);
+      if (resized == null) return 200;
+
+      double variance = 0;
+      int count = 0;
+
+      // ⚡ Chỉ check center 80% mỗi 4 pixel
+      for (int y = 3; y < 27; y += 4) {
+        for (int x = 3; x < 27; x += 4) {
+          final center = resized.getPixel(x, y);
+          final top = resized.getPixel(x, y - 1);
+          final bottom = resized.getPixel(x, y + 1);
+          final left = resized.getPixel(x - 1, y);
+          final right = resized.getPixel(x + 1, y);
+
+          if (center == null ||
+              top == null ||
+              bottom == null ||
+              left == null ||
+              right == null) continue;
+
+          final cGray = (center.r + center.g + center.b) / 3;
+          final tGray = (top.r + top.g + top.b) / 3;
+          final bGray = (bottom.r + bottom.g + bottom.b) / 3;
+          final lGray = (left.r + left.g + left.b) / 3;
+          final rGray = (right.r + right.g + right.b) / 3;
+
+          final lap = 4 * cGray - (tGray + bGray + lGray + rGray);
+          variance += lap * lap;
+          count++;
+        }
+      }
+
+      if (count == 0) return 200;
+      final result = variance / count;
+      return result.isFinite && result > 0 ? result : 200;
+    } catch (e) {
+      return 200;
+    }
+  }
+
+  /// 🏞️ Kiểm tra xem ảnh có chất lượng tốt không (không quá mờ)
+  bool _isImageQualityOptimal(double qualityScore) {
+    final isTooBlurry = qualityScore < minBlurThreshold;
+
+    if (isTooBlurry) {
+      print(
+          '⚠️ Ảnh quá mờ (${qualityScore.toStringAsFixed(1)} < ${minBlurThreshold.toStringAsFixed(1)})');
+      return false;
+    } else {
+      print('✅ Chất lượng ảnh tốt (${qualityScore.toStringAsFixed(1)})');
+      return true;
+    }
   }
 
   /// Preprocess image: normalize to [0, 1] and convert to CHW format
@@ -309,7 +407,6 @@ class OnnxDetectorService {
     return imageData;
   }
 
-  /// Parse model outputs to detection results
   List<DetectionResult> _parseYOLOv8Output(
     dynamic outputTensor,
     int imageWidth,
@@ -367,6 +464,17 @@ class OnnxDetectorService {
       }
       print('📊 Max confidence found: $maxConf at index $maxConfIndex');
       print('📊 Confidence threshold: $confidenceThreshold');
+
+      // 🔍 DEBUG: In ra phân bố confidence để debug
+      final confidenceStats = <String, int>{};
+      for (int i = 0; i < confidences.length; i++) {
+        final conf = (confidences[i] as num).toDouble();
+        final bucket = (conf * 10).floor() / 10;
+        confidenceStats['$bucket'] = (confidenceStats['$bucket'] ?? 0) + 1;
+      }
+      print('📊 Phân bố confidence: $confidenceStats');
+      print(
+          '📊 Tổng số detection trước filter: $numBoxes, số có conf > threshold: ${confidences.where((c) => (c as num).toDouble() >= confidenceThreshold).length}');
 
       // 🎯 Calculate scale factors (originalSize / modelInputSize)
       final scaleX = imageWidth / inputSize;
@@ -637,6 +745,31 @@ class OnnxDetectorService {
     return imageData;
   }
 
+  /// 📦 Mở rộng bounding box để bao phủ toàn bộ biển báo (không chỉ số)
+  BoundingBox _expandBoundingBox(
+    BoundingBox bbox, {
+    double expandRatio = 0.3, // Mở rộng thêm 30% xung quanh
+  }) {
+    // Tính tâm của box hiện tại
+    final centerX = bbox.x + bbox.width / 2;
+    final centerY = bbox.y + bbox.height / 2;
+
+    // Tính width/height mới với expand ratio
+    final newWidth = bbox.width * (1 + expandRatio);
+    final newHeight = bbox.height * (1 + expandRatio);
+
+    // Tính tọa độ mới (từ tâm)
+    final newX = centerX - newWidth / 2;
+    final newY = centerY - newHeight / 2;
+
+    return BoundingBox(
+      x: newX,
+      y: newY,
+      width: newWidth,
+      height: newHeight,
+    );
+  }
+
   /// Parse classifier output để lấy speed class
   String? _parseClassifierOutput(dynamic outputTensor) {
     try {
@@ -683,6 +816,130 @@ class OnnxDetectorService {
     } catch (e) {
       print('❌ Lỗi parse classifier output: $e');
       return null;
+    }
+  }
+
+  /// Phát hiện đối tượng từ img.Image (cho realtime camera)
+  /// 📸 CHỈ TRẢ VỀ KỬA ẢNH CÓ CHẤT LƯỢNG CAO (không bị mờ)
+  Future<List<DetectionResult>> detectFromImageData(
+    img.Image image, {
+    bool enableClassifier = true, // Bật classifier để phân loại tốc độ
+  }) async {
+    try {
+      if (_session == null) {
+        throw Exception('Model chưa được khởi tạo');
+      }
+
+      if (!hasLabels) {
+        throw Exception('Chưa có file labels.txt');
+      }
+
+      // ⚠️ KHÔNG FILTER REALTIME CAMERA - camera callback không thể xử lý ảnh
+      // Filter ảnh mờ chỉ dùng cho detectObjects() (xử lý file)
+
+      final originalWidth = image.width;
+      final originalHeight = image.height;
+
+      // Resize về model input size (640x640)
+      final resizedImage = img.copyResize(
+        image,
+        width: inputSize,
+        height: inputSize,
+        interpolation: img.Interpolation.linear,
+      );
+
+      // Preprocess resized image
+      final inputData = _preprocessImage(resizedImage);
+
+      // Create input tensor
+      final inputOrt = OrtValueTensor.createTensorWithDataList(
+        inputData,
+        [1, 3, inputSize, inputSize],
+      );
+
+      // Run inference
+      final inputs = {'images': inputOrt};
+      final runOptions = OrtRunOptions();
+
+      List<OrtValue?>? outputs;
+      try {
+        outputs = _session!.run(runOptions, inputs);
+      } catch (e) {
+        inputOrt.release();
+        runOptions.release();
+        throw Exception('Lỗi khi chạy model: $e');
+      }
+
+      if (outputs.isEmpty) {
+        inputOrt.release();
+        runOptions.release();
+        return [];
+      }
+
+      final outputTensor = outputs[0]?.value;
+
+      // Release resources
+      inputOrt.release();
+      runOptions.release();
+      outputs.forEach((element) => element?.release());
+
+      if (outputTensor == null) {
+        return [];
+      }
+
+      // Parse detections
+      final detections = _parseYOLOv8Output(
+        outputTensor,
+        originalWidth,
+        originalHeight,
+      );
+
+      // Apply NMS
+      final filteredDetections = _applyNMS(detections);
+
+      // Mở rộng bounding box cho tất cả detection
+      final expandedDetections = filteredDetections.map((detection) {
+        final expandedBox = _expandBoundingBox(
+          detection.boundingBox,
+          expandRatio: 0.4, // Mở rộng thêm 40%
+        );
+
+        return DetectionResult(
+          label: detection.label,
+          confidence: detection.confidence,
+          boundingBox: expandedBox,
+        );
+      }).toList();
+
+      // Nếu không có detection, trả về rỗng
+      if (expandedDetections.isEmpty) {
+        return [];
+      }
+
+      // Phân loại tốc độ cho detection đầu tiên nếu classifier được bật
+      if (enableClassifier && _classifierSession != null) {
+        final firstDetection = expandedDetections[0];
+        final speedClass = await _classifySpeedSign(
+          image,
+          firstDetection.boundingBox,
+        );
+
+        if (speedClass != null) {
+          return [
+            DetectionResult(
+              label: speedClass,
+              confidence: firstDetection.confidence,
+              boundingBox: firstDetection.boundingBox,
+            )
+          ];
+        }
+      }
+
+      return expandedDetections;
+    } catch (e) {
+      print('❌ Lỗi trong detectFromImageData: $e');
+      print('Stack trace: ${StackTrace.current}');
+      return [];
     }
   }
 

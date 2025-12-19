@@ -7,11 +7,13 @@ import '../widgets/menu_item_widget.dart';
 class MenuDrawer extends ConsumerWidget {
   final VoidCallback onMapTap;
   final VoidCallback onTestModelTap;
+  final VoidCallback onTestRealtimeTap;
 
   const MenuDrawer({
     super.key,
     required this.onMapTap,
     required this.onTestModelTap,
+    required this.onTestRealtimeTap,
   });
 
   @override
@@ -62,6 +64,12 @@ class MenuDrawer extends ConsumerWidget {
                     label: 'Test Model',
                     icon: Icons.psychology,
                     onTap: onTestModelTap,
+                  ),
+                  MenuItemWidget(
+                    id: 'testRealtime',
+                    label: 'Test Realtime',
+                    icon: Icons.camera_alt,
+                    onTap: onTestRealtimeTap,
                   ),
                 ],
               ),

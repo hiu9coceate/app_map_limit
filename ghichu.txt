@@ -1,0 +1,1 @@
+test gps xong thì bắt đầu làm phần nhận diện video realtime. sau đó thì tích hợp vào googlemap

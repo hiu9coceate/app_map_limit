@@ -1,4 +1,8 @@
 # This is a generated file; do not edit or check into version control.
+camera=C:\\Users\\ASUS\\AppData\\Local\\Pub\\Cache\\hosted\\pub.dev\\camera-0.11.0+2\\
+camera_android_camerax=C:\\Users\\ASUS\\AppData\\Local\\Pub\\Cache\\hosted\\pub.dev\\camera_android_camerax-0.6.6\\
+camera_avfoundation=C:\\Users\\ASUS\\AppData\\Local\\Pub\\Cache\\hosted\\pub.dev\\camera_avfoundation-0.9.19\\
+camera_web=C:\\Users\\ASUS\\AppData\\Local\\Pub\\Cache\\hosted\\pub.dev\\camera_web-0.3.5\\
 file_selector_linux=C:\\Users\\ASUS\\AppData\\Local\\Pub\\Cache\\hosted\\pub.dev\\file_selector_linux-0.9.3+2\\
 file_selector_macos=C:\\Users\\ASUS\\AppData\\Local\\Pub\\Cache\\hosted\\pub.dev\\file_selector_macos-0.9.4+2\\
 file_selector_windows=C:\\Users\\ASUS\\AppData\\Local\\Pub\\Cache\\hosted\\pub.dev\\file_selector_windows-0.9.3+4\\
@@ -21,3 +25,4 @@ path_provider_android=C:\\Users\\ASUS\\AppData\\Local\\Pub\\Cache\\hosted\\pub.d
 path_provider_foundation=C:\\Users\\ASUS\\AppData\\Local\\Pub\\Cache\\hosted\\pub.dev\\path_provider_foundation-2.4.1\\
 path_provider_linux=C:\\Users\\ASUS\\AppData\\Local\\Pub\\Cache\\hosted\\pub.dev\\path_provider_linux-2.2.1\\
 path_provider_windows=C:\\Users\\ASUS\\AppData\\Local\\Pub\\Cache\\hosted\\pub.dev\\path_provider_windows-2.3.0\\
+sensors_plus=C:\\Users\\ASUS\\AppData\\Local\\Pub\\Cache\\hosted\\pub.dev\\sensors_plus-6.1.2\\
